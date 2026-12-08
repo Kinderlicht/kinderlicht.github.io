@@ -76,11 +76,12 @@ jobs:
             ${{ runner.os }}-node22-gatsby-${{ hashFiles('package-lock.json', 'gatsby-config.mjs', 'gatsby-node.mjs', 'src/content/events/source.mjs') }}-
       - name: Install dependencies
         run: ${{ steps.detect-package-manager.outputs.manager }} ${{ steps.detect-package-manager.outputs.command }}
-      - name: Check types and security regressions
-        run: |
-          npm run typecheck
-          npm test
-          npm run audit
+      - name: Check types
+        run: npm run typecheck
+      - name: Run regression tests
+        run: npm test
+      - name: Audit dependencies
+        run: npm run audit
       - name: Build with Gatsby
         env:
           PREFIX_PATHS: "true"

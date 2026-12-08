@@ -1,0 +1,70 @@
+diff --git a/node_modules/gatsby/dist/bootstrap/load-plugins/utils/create-hash.js b/node_modules/gatsby/dist/bootstrap/load-plugins/utils/create-hash.js
+--- a/node_modules/gatsby/dist/bootstrap/load-plugins/utils/create-hash.js
++++ b/node_modules/gatsby/dist/bootstrap/load-plugins/utils/create-hash.js
+@@ -5,13 +5,13 @@
+ exports.createFileContentHash = createFileContentHash;
+ var _fs = _interopRequireDefault(require("fs"));
+ var _crypto = _interopRequireDefault(require("crypto"));
+-var _glob = _interopRequireDefault(require("glob"));
++var _glob = require("glob");
+ function createFileContentHash(root, globPattern) {
+   // TODO: Use hash-wasm
+   const hash = _crypto.default.createHash(`md5`);
+-  const files = _glob.default.sync(`${root}/${globPattern}`, {
++  const files = _glob.globSync(`${root}/${globPattern}`, {
+     nodir: true
+-  });
++  }).sort((a, b) => a.localeCompare(b, "en"));
+   files.forEach(filepath => {
+     hash.update(_fs.default.readFileSync(filepath));
+   });
+diff --git a/node_modules/gatsby/dist/utils/local-eslint-config-finder.js b/node_modules/gatsby/dist/utils/local-eslint-config-finder.js
+--- a/node_modules/gatsby/dist/utils/local-eslint-config-finder.js
++++ b/node_modules/gatsby/dist/utils/local-eslint-config-finder.js
+@@ -4,7 +4,7 @@
+ exports.__esModule = true;
+ exports.hasLocalEslint = void 0;
+ var _path = _interopRequireDefault(require("path"));
+-var _glob = _interopRequireDefault(require("glob"));
++var _glob = require("glob");
+ var _debug = _interopRequireDefault(require("debug"));
+ var _reporter = _interopRequireDefault(require("gatsby-cli/lib/reporter"));
+ const log = (0, _debug.default)(`gatsby:webpack-eslint-config`);
+@@ -19,7 +19,7 @@
+     _reporter.default.error(`There was a problem processing the package.json file`, err);
+   }
+   log(`Checking for eslint config file`);
+-  const eslintFiles = _glob.default.sync(`.eslintrc?(.js|.json|.yaml|.yml)`, {
++  const eslintFiles = _glob.globSync(`.eslintrc?(.js|.json|.yaml|.yml)`, {
+     cwd: directory
+   });
+   if (eslintFiles.length) {
+diff --git a/node_modules/gatsby/dist/internal-plugins/functions/gatsby-node.js b/node_modules/gatsby/dist/internal-plugins/functions/gatsby-node.js
+--- a/node_modules/gatsby/dist/internal-plugins/functions/gatsby-node.js
++++ b/node_modules/gatsby/dist/internal-plugins/functions/gatsby-node.js
+@@ -8,7 +8,7 @@
+ var _kebabCase2 = _interopRequireDefault(require("lodash/kebabCase"));
+ var _union2 = _interopRequireDefault(require("lodash/union"));
+ var _fsExtra = _interopRequireDefault(require("fs-extra"));
+-var _glob = _interopRequireDefault(require("glob"));
++var _glob = require("glob");
+ var _path2 = _interopRequireDefault(require("path"));
+ var _webpack = _interopRequireDefault(require("webpack"));
+ var _gatsbyCoreUtils = require("gatsby-core-utils");
+@@ -104,15 +104,7 @@
+   return (0, _union2.default)(globs);
+ };
+ async function globAsync(pattern, options = {}) {
+-  return await new Promise((resolve, reject) => {
+-    (0, _glob.default)(pattern, options, (err, files) => {
+-      if (err) {
+-        reject(err);
+-      } else {
+-        resolve(files);
+-      }
+-    });
+-  });
++  return _glob.glob(pattern, options);
+ }
+ const createWebpackConfig = async ({
+   siteDirectoryPath,

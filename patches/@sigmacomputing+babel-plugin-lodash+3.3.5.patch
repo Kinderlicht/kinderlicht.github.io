@@ -1,0 +1,30 @@
+diff --git a/node_modules/@sigmacomputing/babel-plugin-lodash/lib/ModuleCache.js b/node_modules/@sigmacomputing/babel-plugin-lodash/lib/ModuleCache.js
+--- a/node_modules/@sigmacomputing/babel-plugin-lodash/lib/ModuleCache.js
++++ b/node_modules/@sigmacomputing/babel-plugin-lodash/lib/ModuleCache.js
+@@ -17,7 +17,7 @@
+ 
+ var _fs = _interopRequireDefault(require("fs"));
+ 
+-var _glob = _interopRequireDefault(require("glob"));
++var _glob = require("glob");
+ 
+ var _MapCache2 = _interopRequireDefault(require("./MapCache"));
+ 
+@@ -54,7 +54,7 @@
+     var pkgMain = _fs.default.existsSync(pkgPath) && require(pkgPath).main || 'index.js';
+     var mainPath = (0, _util.normalizePath)(_path.default.dirname(_path.default.resolve(moduleRoot, pkgMain))); // Sort paths by the “main” entry first.
+ 
+-    var dirPaths = (0, _orderBy2.default)(_glob.default.sync(_path.default.join(moduleRoot, '**/'), {
++    var dirPaths = (0, _orderBy2.default)(_glob.globSync(_path.default.join(moduleRoot, '**/'), {
+       'ignore': _path.default.join(moduleRoot, 'node_modules/**/')
+     }), function (dirPath) {
+       return (0, _startsWith2.default)(dirPath, mainPath);
+@@ -62,7 +62,7 @@
+     (0, _each2.default)(dirPaths, function (dirPath) {
+       var base = _path.default.relative(moduleRoot, dirPath);
+ 
+-      var filePaths = _glob.default.sync(_path.default.join(dirPath, '*.js'));
++      var filePaths = _glob.globSync(_path.default.join(dirPath, '*.js'));
+ 
+       var pairs = (0, _map2.default)(filePaths, function (filePath) {
+         var name = _path.default.basename(filePath, '.js');

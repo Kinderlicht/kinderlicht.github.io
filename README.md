@@ -68,12 +68,18 @@ Gatsby is kept on version 5 with React 18. The dependency overrides select patch
 versions of libraries that Gatsby or its plugins still pin to older releases.
 Parcel's compiler, cache, and plugins must stay on the same release. Image
 processing uses Sharp 0.35, while file detection uses file-type 21.
+Glob uses version 14 to fix absolute ignore rules in paths containing braces
+([GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)).
+Overrides also require patched versions of cross-spawn, Engine.IO, Terser, and ws.
 
-`npm ci` automatically applies the three patches in `patches/`. They adapt
+`npm ci` automatically applies the seven patches in `patches/`. They adapt
 Gatsby's buffer/download helpers to file-type's renamed methods and adapt
-query-string to decode-uri-component's ES module export. Installation fails if a
-patch cannot be applied. Review these patches when upgrading their owning
-packages; do not remove the overrides without checking the audit and tests.
+query-string to decode-uri-component's ES module export. They also adapt Gatsby,
+its Lodash Babel plugin, the webpack ESLint reporter, and rimraf to Glob's named
+exports and promise API, preserving deterministic plugin hashes and rimraf's
+brace expansion. Installation fails if a patch cannot be applied. Review these
+patches when upgrading their owning packages; do not remove the overrides
+without checking the audit and tests.
 
 The development server binds to `127.0.0.1`. Do not expose it to untrusted networks;
 Gatsby's [development-server advisory](https://github.com/gatsbyjs/gatsby/security/advisories/GHSA-58f7-w355-p5h3)
