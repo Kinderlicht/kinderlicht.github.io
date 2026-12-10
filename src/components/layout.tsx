@@ -61,6 +61,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       allPublicEvent {
         nodes {
           start
+          status
           duration {
             hours
             minutes

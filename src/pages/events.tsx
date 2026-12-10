@@ -351,9 +351,9 @@ export default function EventPage({ data }: PageProps<EventPageData>) {
 
   // Count ongoing events alongside upcoming events until their duration is over.
   const upcomingCount = events.filter(
-    (e) => !getEventTiming(e, now).isFinished,
+    (e) => e.status !== "CANCELLED" && !getEventTiming(e, now).isFinished,
   ).length;
-  const pastCount = events.length - upcomingCount;
+  const pastCount = events.filter((e) => getEventTiming(e, now).isFinished).length;
 
   return (
     <Layout>

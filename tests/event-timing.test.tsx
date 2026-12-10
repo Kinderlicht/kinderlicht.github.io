@@ -86,3 +86,16 @@ test("zero-duration events do not remain ongoing indefinitely", () => {
   assert.equal(getEventTiming(instant, now).isOngoing, false);
   assert.equal(countUpcomingEvents([instant], now), 0);
 });
+
+test("cancelled events remain visible until their scheduled end but never advertise as upcoming or ongoing", () => {
+  const cancelled: EventSchedule = { ...event, status: "CANCELLED" };
+  for (const time of ["2026-11-20T12:00:00", "2026-11-21T16:00:00"]) {
+    const now = new Date(time);
+    const timing = getEventTiming(cancelled, now);
+    assert.equal(timing.isFinished, false, "Keep the cancellation notice visible");
+    assert.equal(timing.isSoon, false);
+    assert.equal(timing.isOngoing, false);
+    assert.equal(countUpcomingEvents([cancelled], now), 0);
+    assert.equal(countUpcomingEvents([cancelled, event], now), 1);
+  }
+});

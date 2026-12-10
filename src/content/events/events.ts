@@ -6,7 +6,7 @@ export type Event = EventAttributes & {
   duration: EventDuration;
 };
 
-export type EventSchedule = Pick<Event, "start" | "duration">;
+export type EventSchedule = Pick<Event, "start" | "duration" | "status">;
 
 export const PUBLIC_EVENTS_URL =
   "https://portal.kinderlicht-wallersdorf.de/api/public-events";
@@ -89,13 +89,15 @@ export const getEventTiming = (
   const duration =
     (event.duration.hours * 60 + event.duration.minutes) * 60_000;
   const end = new Date(start.getTime() + duration);
+  const isCancelled = event.status === "CANCELLED";
 
   return {
     start,
     end,
     isFinished: now >= end,
-    isOngoing: now >= start && now < end,
-    isSoon: now < start && start.getTime() - now.getTime() <= eventIsSoon,
+    isOngoing: !isCancelled && now >= start && now < end,
+    isSoon:
+      !isCancelled && now < start && start.getTime() - now.getTime() <= eventIsSoon,
   };
 };
 
