@@ -99,3 +99,44 @@ test("updated GraphQL utilities reject prototype pollution", () => {
     false,
   );
 });
+
+test("patched selectors still find news images through Gatsby's HTML consumers", () => {
+  const imageRequire = createRequire(require.resolve("gatsby-remark-images"));
+  const { load } = imageRequire("cheerio");
+  const gatsbyRequire = createRequire(require.resolve("gatsby/package.json"));
+  const { parse } = gatsbyRequire("node-html-parser");
+  const html =
+    '<article class="news"><p><a href="/news"><img src="news.jpg" alt="Kinder &amp; Familien"></a><a href="/draft"><img src="draft.jpg" hidden></a></p></article>';
+  const selector = '.news p > a[href] > img[src$=".jpg"]:not([hidden])';
+
+  const images = load(html)(selector);
+  assert.equal(images.length, 1);
+  assert.equal(images.attr("src"), "news.jpg");
+  assert.equal(images.attr("alt"), "Kinder & Familien");
+  const parsedImages = parse(html).querySelectorAll(selector);
+  assert.equal(parsedImages.length, 1);
+  assert.equal(parsedImages[0].getAttribute("src"), "news.jpg");
+});
+
+test("SVG optimization still applies selectors with the patched parser", () => {
+  const svgoRequire = createRequire(require.resolve("postcss-svgo"));
+  const { optimize } = svgoRequire("svgo");
+  const result = optimize(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><style>.icon > .shape { fill: #f00; }</style><g class="icon"><path class="shape" d="M0 0h24v24H0z"/></g></svg>',
+  );
+  assert.match(result.data, /(?:fill="|fill:)(?:red|#f00)/);
+  assert.doesNotMatch(result.data, /<style\b/);
+});
+
+test("patched selector parsing rejects raw rule delimiters and preserves escaping", () => {
+  const { parse, stringify } = require("css-what");
+  const escaped = ".scope\\{\\} body";
+  assert.equal(stringify(parse(escaped)), escaped);
+  assert.throws(() => parse(".scope }body{color:red}x"));
+});
+
+test("deeply nested selectors parse and serialize without a stack overflow", () => {
+  const { parse, stringify } = require("css-what");
+  const selector = ":not(".repeat(10_000) + "img" + ")".repeat(10_000);
+  assert.equal(stringify(parse(selector)), selector);
+});

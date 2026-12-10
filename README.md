@@ -71,6 +71,11 @@ processing uses Sharp 0.35, while file detection uses file-type 21.
 Glob uses version 14 to fix absolute ignore rules in paths containing braces
 ([GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g)).
 Overrides also require patched versions of cross-spawn, Engine.IO, Terser, and ws.
+CSS selector parsing uses css-what 8.1 or later to fix selector injection and
+stack overflows in deeply nested selectors. Gatsby's HTML, news-image and SVG
+processing still use their existing selector engines with this patched parser;
+the build compatibility tests cover those consumers. Node.js 22.12 or later is
+required for their CommonJS imports of the parser's ES module.
 
 `npm ci` automatically applies the seven patches in `patches/`. They adapt
 Gatsby's buffer/download helpers to file-type's renamed methods and adapt
