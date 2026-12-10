@@ -34,6 +34,43 @@ test("HTML descriptions take precedence with an empty-content fallback", () => {
   );
 });
 
+test("event HTML preserves editor colors, highlights, alignment and table formatting", () => {
+  const html = renderToStaticMarkup(
+    <EventDescription
+      htmlContent={
+        '<h3 style="text-align: center; color: #b91c1c"><strong>Familienfest</strong></h3><p><span style="color: rgb(29, 78, 216); background-color: #fef08a; font-size: 18pt; text-decoration: underline">Für alle Kinder</span> <u>Eintritt frei</u></p><table style="width: 100%; border-collapse: collapse"><tbody><tr><td style="background-color: #dcfce7; text-align: right" colspan="2">14 Uhr</td></tr></tbody></table>'
+      }
+    />,
+  );
+  assert.match(html, /style="text-align:center;color:#b91c1c"/);
+  assert.match(
+    html,
+    /color:rgb\(29, 78, 216\);background-color:#fef08a;font-size:18pt;text-decoration:underline/,
+  );
+  assert.match(html, /<u>Eintritt frei<\/u>/);
+  assert.match(html, /<table style="width:100%;border-collapse:collapse">/);
+  assert.match(
+    html,
+    /<td style="background-color:#dcfce7;text-align:right" colSpan="2">14 Uhr<\/td>/,
+  );
+});
+
+test("event styling filters dangerous CSS without discarding safe declarations", () => {
+  const html = renderToStaticMarkup(
+    <EventDescription
+      htmlContent={
+        '<p style="color: red; background-image: url(https://example.org/track); position: fixed; inset: 0; z-index: 9999; --color: blue; constructor: red; background-color: expression(alert(1)); font-size: 12pt !important; text-align: center" onclick="alert(1)">Sicher</p><span style="color: var(--color); width: calc(100vw); color: u\\72l(evil)">Text</span>'
+      }
+    />,
+  );
+  assert.match(html, /<p style="color:red;text-align:center">Sicher<\/p>/);
+  assert.match(html, /<span>Text<\/span>/);
+  assert.doesNotMatch(
+    html,
+    /url\(|example.org|position|inset|z-index|--color|constructor|expression|alert|important|onclick|var\(|calc\(/,
+  );
+});
+
 test("rich text removes executable HTML and unsafe URLs", () => {
   const input = `<script>alert(1)</script>
 <style>body{display:none}</style>
