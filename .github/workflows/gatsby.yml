@@ -41,6 +41,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Detect package manager
         id: detect-package-manager
         run: |
@@ -81,7 +82,21 @@ jobs:
       - name: Run regression tests
         run: npm test
       - name: Audit dependencies
-        run: npm run audit
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The portal commits an article and its image together. Only exempt a
+          # verified news-only diff. PRs, missing history and mixed pushes audit.
+          if [[ "$GITHUB_EVENT_NAME" == push && -n "$BEFORE" ]] &&
+             git diff --quiet "$BEFORE" HEAD -- . \
+               ':(exclude)src/content/blog/*.mdx' ':(exclude)src/content/blog/*.md' \
+               ':(exclude)src/images/news/*.jpg' ':(exclude)src/images/news/*.jpeg' \
+               ':(exclude)src/images/news/*.png' ':(exclude)src/images/news/*.webp' \
+               ':(exclude)src/images/news/*.gif'; then
+            echo "News-only push. Dependencies are audited separately each day."
+          else
+            npm run audit
+          fi
       - name: Build with Gatsby
         env:
           PREFIX_PATHS: "true"

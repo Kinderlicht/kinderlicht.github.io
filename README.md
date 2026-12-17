@@ -52,6 +52,12 @@ Deploy this starter with one click on [Netlify](https://app.netlify.com/signup):
 
 Use Node.js 22 (`nvm install` once, then `nvm use`) and install with `npm ci`. Run `npm run typecheck`,
 `npm test`, `npm run audit`, and `npm run build` before publishing dependency updates.
+The Pages workflow checks the full push diff before exempting news-only uploads
+from the live npm audit. These uploads still run the locked install, type checks,
+regression tests and Gatsby build. Pull requests, changes outside news, manual
+builds and pushes with unavailable history still require a passing audit.
+A separate daily workflow audits the lockfile even when nobody publishes.
+
 The test suite uses a temporary server on `127.0.0.1` to check image downloads.
 
 `npm run audit` fails on findings of any severity, except the low-severity
