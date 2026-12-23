@@ -52,11 +52,11 @@ Deploy this starter with one click on [Netlify](https://app.netlify.com/signup):
 
 Use Node.js 22 (`nvm install` once, then `nvm use`) and install with `npm ci`. Run `npm run typecheck`,
 `npm test`, `npm run audit`, and `npm run build` before publishing dependency updates.
-The Pages workflow checks the full push diff before exempting news-only uploads
-from the live npm audit. These uploads still run the locked install, type checks,
-regression tests and Gatsby build. Pull requests, changes outside news, manual
-builds and pushes with unavailable history still require a passing audit.
-A separate daily workflow audits the lockfile even when nobody publishes.
+The Pages workflow requires a locked install, type checks, regression tests
+and a successful Gatsby build. The separate Dependency audit workflow checks
+the lockfile daily, on demand, and on pushes and pull requests targeting
+`developer` that change dependency files, patches or the audit setup.
+Audit failures appear in GitHub Actions without stopping Pages deployments.
 
 The test suite uses a temporary server on `127.0.0.1` to check image downloads.
 
@@ -65,9 +65,9 @@ deepmerge advisory [GHSA-gcqx-w48m-w2h4](https://github.com/advisories/GHSA-gcqx
 and packages affected only through that advisory. Its
 [official CVE record](https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/93xxx/CVE-2026-93753.json)
 was rejected on November 2, 2026 because it does not describe a security
-vulnerability, but npm still reports it. The script reports the exception and
-fails on audit errors or any other advisory, including new deepmerge findings.
-Remove the exception once npm stops reporting the rejected advisory. Plain
+vulnerability. If a registry returns that advisory, the script reports the
+exception. Audit errors and all other advisories, including new deepmerge
+findings, still fail the independent check. Plain
 `npm audit` remains available to inspect the unfiltered report.
 
 Gatsby is kept on version 5 with React 18. The dependency overrides select patched
@@ -83,7 +83,13 @@ processing still use their existing selector engines with this patched parser;
 the build compatibility tests cover those consumers. Node.js 22.12 or later is
 required for their CommonJS imports of the parser's ES module.
 
-`npm ci` automatically applies the seven patches in `patches/`. They adapt
+The domutils 4, parse5 8 and postcss-selector-parser overrides cover Gatsby's
+HTML and CSS tooling. Both major versions of postcss-selector-parser are kept
+on patched releases to match their consumers.
+
+`npm ci` automatically applies the patches in `patches/`. The domutils patch
+re-exports the node checks from domhandler that older css-select versions
+expect when processing news images. The other patches adapt
 Gatsby's buffer/download helpers to file-type's renamed methods and adapt
 query-string to decode-uri-component's ES module export. They also adapt Gatsby,
 its Lodash Babel plugin, the webpack ESLint reporter, and rimraf to Glob's named

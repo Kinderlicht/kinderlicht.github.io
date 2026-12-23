@@ -1,6 +1,19 @@
-name: Daily dependency audit
+name: Dependency audit
 
 on:
+  push:
+    branches: ["developer"]
+    paths: &dependency-files
+      - "package.json"
+      - "package-lock.json"
+      - ".npmrc"
+      - ".nvmrc"
+      - "patches/**"
+      - "scripts/audit-dependencies.mjs"
+      - ".github/workflows/dependency-audit.yml"
+  pull_request:
+    branches: ["developer"]
+    paths: *dependency-files
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:
@@ -18,4 +31,5 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: ".nvmrc"
-      - run: npm run audit
+      - name: Audit dependencies
+        run: npm run audit
