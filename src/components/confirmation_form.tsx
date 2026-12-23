@@ -31,7 +31,7 @@ interface Member {
   gender: string;
   firstName: string;
   lastName: string;
-  birthday: Date;
+  birthday?: string;
   date: Date;
   email: string;
   street: string;
@@ -46,6 +46,17 @@ interface Member {
   paypalMail: string;
   text: string;
   confirmDataProtection: boolean;
+}
+
+export function getReceiptBirthday(
+  { gender, birthday }: Pick<Member, "gender" | "birthday">,
+  today = new Date(),
+) {
+  if (gender !== "Firma" && birthday) return birthday;
+
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
 }
 
 const SectionHeader = ({ title, emoji }: { title: string; emoji?: string }) => (
@@ -75,10 +86,12 @@ export default function DonationReceipt() {
     handleSubmit,
     watch,
   } = useForm<Member>({ mode: "onChange" });
+  const isCompany = watch("gender") === "Firma";
   let [payment, setPayment] = React.useState("");
   let [success, setSuccess] = React.useState(-1);
   let [recover, setRecover] = React.useState("");
   const onSubmit: SubmitHandler<Member> = (data) => {
+    const birthday = getReceiptBirthday(data);
     setSuccess(-1);
     fetch("https://api.campai.com/formSubmissions/64ee59353fb2120aad978686", {
       method: "POST",
@@ -90,7 +103,7 @@ export default function DonationReceipt() {
           gender: data.gender,
           firstName: data.firstName,
           lastName: data.lastName || "keine Angabe",
-          birthday: data.birthday.toISOString().split("T")[0],
+          birthday,
           date: data.date.toISOString().split("T")[0],
           email: data.email,
           street: data.street,
@@ -119,7 +132,7 @@ export default function DonationReceipt() {
         setSuccess(0);
       })
       .catch((_) => {
-        setRecover(JSON.stringify(data));
+        setRecover(JSON.stringify({ ...data, birthday }));
         setSuccess(1);
       });
   };
@@ -202,15 +215,13 @@ export default function DonationReceipt() {
 
                     <div>
                       <label htmlFor="first-name" className={labelClasses}>
-                        {watch().gender === "Firma" ? "Firmenname" : "Vorname"}
+                        {isCompany ? "Firmenname" : "Vorname"}
                       </label>
                       <input
                         {...register("firstName", { required: true })}
                         type="text"
                         id="first-name"
-                        placeholder={
-                          watch().gender === "Firma" ? "Muster GmbH" : "Kim"
-                        }
+                        placeholder={isCompany ? "Muster GmbH" : "Kim"}
                         autoComplete="given-name"
                         required
                         aria-invalid={Boolean(errors.firstName)}
@@ -223,7 +234,7 @@ export default function DonationReceipt() {
                         id="first-name-error"
                         field={errors.firstName}
                         error={
-                          watch().gender === "Firma"
+                          isCompany
                             ? "Firmenname wird benötigt"
                             : "Vorname wird benötigt"
                         }
@@ -232,19 +243,17 @@ export default function DonationReceipt() {
 
                     <div>
                       <label htmlFor="last-name" className={labelClasses}>
-                        {watch().gender === "Firma" ? "Zusatz" : "Nachname"}
+                        {isCompany ? "Zusatz" : "Nachname"}
                       </label>
                       <input
                         {...register("lastName", {
-                          required: watch().gender !== "Firma",
+                          required: !isCompany,
                         })}
                         type="text"
                         id="last-name"
-                        placeholder={
-                          watch().gender === "Firma" ? "(optional)" : "Muster"
-                        }
+                        placeholder={isCompany ? "(optional)" : "Muster"}
                         autoComplete="family-name"
-                        required={watch().gender !== "Firma"}
+                        required={!isCompany}
                         aria-invalid={Boolean(errors.lastName)}
                         aria-describedby={
                           errors.lastName ? "last-name-error" : undefined
@@ -255,14 +264,16 @@ export default function DonationReceipt() {
                         id="last-name-error"
                         field={errors.lastName}
                         error={
-                          watch().gender === "Firma"
+                          isCompany
                             ? "Zusatz wird benötigt"
                             : "Nachname wird benötigt"
                         }
                       />
                     </div>
 
-                    <div className="md:col-span-2">
+                    <div
+                      className={isCompany ? "md:col-span-3" : "md:col-span-2"}
+                    >
                       <label htmlFor="email" className={labelClasses}>
                         E-Mail
                       </label>
@@ -294,33 +305,19 @@ export default function DonationReceipt() {
                       />
                     </div>
 
-                    <div>
-                      <label htmlFor="birth" className={labelClasses}>
-                        Geburtsdatum
-                      </label>
-                      <input
-                        id="birth"
-                        type="date"
-                        {...register("birthday", {
-                          required: true,
-                          valueAsDate: true,
-                        })}
-                        required
-                        aria-invalid={Boolean(errors.birthday)}
-                        aria-describedby={
-                          errors.birthday ? "birthday-error" : undefined
-                        }
-                        className={inputClasses}
-                      />
-                      <ErrorMessage
-                        id="birthday-error"
-                        field={errors.birthday}
-                        error={
-                          errors.birthday?.message ||
-                          "Bitte gib dein Geburtsdatum an."
-                        }
-                      />
-                    </div>
+                    {!isCompany && (
+                      <div>
+                        <label htmlFor="birth" className={labelClasses}>
+                          Geburtsdatum (optional)
+                        </label>
+                        <input
+                          id="birth"
+                          type="date"
+                          {...register("birthday")}
+                          className={inputClasses}
+                        />
+                      </div>
+                    )}
                   </div>
                 </section>
 
