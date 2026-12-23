@@ -138,10 +138,10 @@
     "image": "supporter/Theatergruppe-St.-Johannes.png"
   },
   {
-    "name": "Spedition Ast",
+    "name": "ServicePartner Ast",
     "location": "aus 94522 Wallersdorf",
     "link": "https://sp-ast.de/",
-    "image": "supporter/Spedition-Ast.jpg"
+    "image": "supporter/ServicePartner-Ast.jpg"
   },
   {
     "name": "Boxclub Wallersdorf",
@@ -156,10 +156,16 @@
     "link": "https://www.musikschule-temel.de/cms/cms/front_content.php?idcat=3"
   },
   {
-    "name": "Bäckerei Weinzierl",
+    "name": "Firma Thomas Scheermann",
     "location": "aus 94522 Wallersdorf",
-    "image": "supporter/weinzierl.jpg",
-    "link": "https://www.wallersdorfer-backhaus.de/"
+    "link": "https://www.meister-der-elemente.de/standort-firmathomasscheermann-wallersdorf/",
+    "image": "supporter/meister-der-elemente.svg"
+  },
+  {
+    "name": "Schreinerei Hirschbichler",
+    "location": "aus 94522 Wallersdorf / Altenbuch",
+    "link": "https://schreinerei-hirschbichler.de/",
+    "image": "supporter/hirschbichler.webp"
   },
   {
     "name": "Andrea Herzig",
