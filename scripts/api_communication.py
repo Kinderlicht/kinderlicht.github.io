@@ -1,34 +1,18 @@
 import argparse
 import json
+import os
 import requests
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.parse import quote
 
-CAMPAI_BASE_URL = "https://api.campai.com"
 CAMPAI_CLOUD_BASE_URL = "https://cloud.campai.com"
-CAMPAI_CONTACTS_ENDPOINT = "/contacts"
 DEFAULT_ORGANISATION_ID = "64e88fabfb6cef3375134031"
 DEFAULT_WORKSPACE_ID = "676d50cf06301b8eb8007669"
-CAMPAI_FINANCE_ACCOUNTS_ENDPOINT = f"{CAMPAI_CLOUD_BASE_URL}/api/{DEFAULT_ORGANISATION_ID}/{DEFAULT_WORKSPACE_ID}/finance/cash/accounts/list"
-CAMPAI_FINANCE_TRANSACTIONS_ENDPOINT = f"{CAMPAI_CLOUD_BASE_URL}/api/{DEFAULT_ORGANISATION_ID}/{DEFAULT_WORKSPACE_ID}/finance/cash/transactions/list"
-CAMPAI_CONTACTS_PARAMS = {
-    "mode": "query",
-    "sort": "createdAt",
-    "limit": 100,
-    "organisation": DEFAULT_ORGANISATION_ID,
-}
-
-CAMPAI_FINANCE_ACCOUNTS_PARAMS = {
-    "mode": "query",
-    "sort": "createdAt",
-    "limit": 100,
-    "organisation": DEFAULT_ORGANISATION_ID,
-}
+CAMPAI_FINANCE_ACCOUNTS_ENDPOINT = "finance/cash/accounts"
+CAMPAI_FINANCE_TRANSACTIONS_ENDPOINT = "finance/cash/transactions"
 FORBIDDEN_TOKENS = {"umbuchung", "intern", "enrico", "koch", "payment", "teilkündigung", "kündigung"}
 
 
@@ -54,128 +38,41 @@ class Movement:
     raw: dict[str, Any]
 
 
-def _campai_paginated_get(
-    *,
-    endpoint: str,
+def fetch_campai_list(
     api_key: str,
-    base_params: dict[str, Any],
-    timeout: int = 10,
-) -> list[dict[str, Any]]:
-    base_url = CAMPAI_BASE_URL.rstrip("/") + "/" + endpoint.lstrip("/")
-    headers = {
-        "Authorization": api_key,
-        "Accept": "application/json",
-    }
-
-    all_records: list[dict[str, Any]] = []
-    skip = 0
-    limit = int(base_params.get("limit", 100))
-
-    while True:
-        params = dict(base_params)
-        params["skip"] = skip
-
-        request_url = f"{base_url}?{urlencode(params)}"
-        try:
-            request = Request(request_url, headers=headers, method="GET")
-            with urlopen(request, timeout=timeout) as response:
-                body = response.read().decode("utf-8")
-
-            payload = json.loads(body)
-            records = _extract_records(payload)
-            if not records:
-                break
-
-            all_records.extend(records)
-            print(f"Fetched {len(records)} records from {endpoint} (skip={skip})")
-
-            if len(records) < limit:
-                break
-            skip += limit
-
-        except HTTPError as http_err:
-            body = http_err.read().decode("utf-8", errors="replace")
-            print(f"HTTP error: {http_err} - Response: {body}")
-            break
-        except URLError as err:
-            print(f"Request failed: {err}")
-            break
-        except TimeoutError:
-            print("Request timed out.")
-            break
-        except json.JSONDecodeError:
-            print("Response is not valid JSON.")
-            break
-
-    return all_records
-
-
-def fetch_campai_members(api_key, timeout=10):
-    """
-    Fetch ALL members from Campai using pagination (skip).
-
-    :param api_key: Campai API key
-    :param timeout: Request timeout in seconds
-    :return: Combined response JSON (list of all records)
-    """
-
-    return _campai_paginated_get(
-        endpoint=CAMPAI_CONTACTS_ENDPOINT,
-        api_key=api_key,
-        base_params=CAMPAI_CONTACTS_PARAMS,
-        timeout=timeout,
-    )
-
-
-def fetch_from_finance_api(
-    finance_api_key: str,
     key: str,
-    url: str,
+    endpoint: str,
     timeout: int = 10,
-    limit: int = 100,
-    offset: int = 0,
+    organisation_id: str = DEFAULT_ORGANISATION_ID,
+    **filters,
 ) -> list[dict[str, Any]]:
-    """
-    Fetch cash transactions from the new Campai finance API using POST request.
-    :param key: The key in the response JSON that contains the list of transactions (e.g. "transactions")
-    :param finance_api_key: Campai Finance API key (separate from main API key)
-    :param organisation_id: Organisation ID
-    :param workspace_id: Workspace ID
-    :param timeout: Request timeout in seconds
-    :param limit: Number of transactions to fetch per request
-    :param offset: Offset for pagination
-    :return: List of cash transactions from response
-    """
-    headers = {
-        "X-API-Key": finance_api_key,
-        "Content-Type": "application/json",
-    }
-
+    org = quote(organisation_id, safe="")
+    url = f"{CAMPAI_CLOUD_BASE_URL}/api/{org}/{DEFAULT_WORKSPACE_ID}/{endpoint}/list"
     items = []
-    try:
-        while True:
-            payload = {
-                "sort": {},
-                "limit": limit,
-                "offset": offset,
-            }
-            response = requests.post(
-                url,
-                headers=headers,
-                json=payload,
-                timeout=timeout,
-            )
-            response.raise_for_status()
-            data = response.json()
-            items.extend(data.get(key, []))
-            print(f"Fetched {len(items)} {key} from finance API")
-            offset += limit
-            if len(data.get(key, [])) < limit:
-                break
-        return items
-    except requests.exceptions.RequestException as err:
-        print(f"Finance API request failed: {err}")
-        return []
+    while True:
+        response = requests.post(
+            url,
+            headers={"X-API-Key": api_key},
+            json={**filters, "limit": 100, "offset": len(items), "sort": {"_id": "asc"}, "returnCount": True},
+            timeout=timeout,
+            allow_redirects=False,
+        )
+        response.raise_for_status()
+        data = response.json()
+        rows = data.get(key)
+        if not isinstance(rows, list) or data.get("searchLimited"):
+            raise ValueError(f"Invalid or truncated Campai response for {key}")
+        items.extend(rows)
+        if len(rows) < 100 or len(items) == data.get("count"):
+            if len(items) != data.get("count", len(items)):
+                raise ValueError(f"Incomplete Campai response for {key}")
+            return items
+
+
+def fetch_campai_members(api_key, timeout=10, organisation_id=DEFAULT_ORGANISATION_ID):
+    return fetch_campai_list(
+        api_key, "contacts", "crm/contacts", timeout, organisation_id, types=["member"]
+    )
 
 
 def _parse_date(value):
@@ -205,7 +102,7 @@ def _parse_date(value):
 
 
 def _get_personal(record):
-    personal = record.get("personal")
+    personal = record.get("person") or record.get("personal")
     if isinstance(personal, list):
         for item in personal:
             if isinstance(item, dict):
@@ -215,7 +112,7 @@ def _get_personal(record):
 
 
 def _get_membership(record):
-    membership = record.get("membership")
+    membership = record.get("member") or record.get("membership")
     if isinstance(membership, list):
         for item in membership:
             if isinstance(item, dict):
@@ -230,8 +127,8 @@ def _extract_name(record):
     full_name = " ".join(
         part
         for part in (
-            str(personal.get("personFirstName") or "").strip(),
-            str(personal.get("personLastName") or "").strip(),
+            str(personal.get("firstName") or personal.get("personFirstName") or "").strip(),
+            str(personal.get("lastName") or personal.get("personLastName") or "").strip(),
         )
         if part
     ).strip()
@@ -249,7 +146,7 @@ def _extract_name(record):
     if combined:
         return combined
 
-    return str(record.get("id") or record.get("_id") or "Unknown")
+    return str(record.get("name") or record.get("id") or record.get("_id") or "Unknown")
 
 
 def _extract_age(record):
@@ -372,7 +269,7 @@ def _extract_cash_account_name(record: dict[str, Any]) -> str | None:
 def _extract_joined_at(record):
     membership = _get_membership(record)
 
-    joined_at = _parse_date(membership.get("enterDate"))
+    joined_at = _parse_date(membership.get("entryAt") or membership.get("enterDate"))
     if joined_at:
         return joined_at
 
@@ -382,7 +279,7 @@ def _extract_joined_at(record):
 def _extract_leave_at(record):
     membership = _get_membership(record)
 
-    leave_at = _parse_date(membership.get("leaveDate"))
+    leave_at = _parse_date(membership.get("exitAt") or membership.get("leaveDate"))
     if leave_at:
         return leave_at
 
@@ -390,6 +287,11 @@ def _extract_leave_at(record):
 
 
 def _is_active(record):
+    if "types" in record:
+        joined = _extract_joined_at(record)
+        left = _extract_leave_at(record)
+        return "member" in record["types"] and joined is not None and joined <= date.today() and (left is None or left >= date.today())
+
     membership = _get_membership(record)
 
     status = membership.get("status")
@@ -457,6 +359,8 @@ def build_members(payload):
     members = []
     for record in _extract_records(payload):
         if not isinstance(record, dict):
+            continue
+        if "types" in record and "member" not in record["types"]:
             continue
         member = Member(
             id=str(record.get("id") or record.get("_id"))
@@ -829,12 +733,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Campai data helper: fetch members or generate account movement reports."
     )
-    parser.add_argument("--api-key", required=True, help="API key")
-    parser.add_argument(
-        "--finance-api-key",
-        default=None,
-        help="Separate Finance API key for accessing cash transactions. Required for accounts report.",
-    )
+    parser.add_argument("--api-key", default=os.getenv("CAMPAI_API_KEY"), required=not os.getenv("CAMPAI_API_KEY"))
     parser.add_argument(
         "--report",
         choices=("members", "accounts"),
@@ -860,7 +759,7 @@ def main():
     args = parser.parse_args()
 
     if args.report == "members":
-        result = fetch_campai_members(api_key=args.api_key)
+        result = fetch_campai_members(api_key=args.api_key, organisation_id=args.organisation)
 
         if result is not None:
             members = build_members(result)
@@ -879,10 +778,10 @@ def main():
         else date.today()
     )
 
-    cash_accounts = fetch_from_finance_api(
-        api_key=args.finance_api_key,
+    cash_accounts = fetch_campai_list(
+        api_key=args.api_key,
         organisation_id=args.organisation,
-        url=CAMPAI_FINANCE_ACCOUNTS_ENDPOINT,
+        endpoint=CAMPAI_FINANCE_ACCOUNTS_ENDPOINT,
         key="cashAccounts",
     )
 
@@ -892,14 +791,10 @@ def main():
         )
         return
 
-    if not args.finance_api_key:
-        print("Error: --finance-api-key is required for accounts report.")
-        return
-
-    transactions = fetch_from_finance_api(
-        api_key=args.finance_api_key,
+    transactions = fetch_campai_list(
+        api_key=args.api_key,
         organisation_id=args.organisation,
-        url=CAMPAI_FINANCE_TRANSACTIONS_ENDPOINT,
+        endpoint=CAMPAI_FINANCE_TRANSACTIONS_ENDPOINT,
         key="cashTransactions",
     )
     report = build_account_report(

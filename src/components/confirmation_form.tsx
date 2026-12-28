@@ -1,3 +1,4 @@
+import { submitQuestionnaire } from "./campai";
 import React from "react";
 import { useForm, SubmitHandler, FieldError } from "react-hook-form";
 import FormFail from "./form_fail";
@@ -48,15 +49,11 @@ interface Member {
   confirmDataProtection: boolean;
 }
 
-export function getReceiptBirthday(
-  { gender, birthday }: Pick<Member, "gender" | "birthday">,
-  today = new Date(),
-) {
-  if (gender !== "Firma" && birthday) return birthday;
-
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-  return `${today.getFullYear()}-${month}-${day}`;
+export function getReceiptBirthday({
+  gender,
+  birthday,
+}: Pick<Member, "gender" | "birthday">) {
+  return gender !== "Firma" && birthday ? birthday : undefined;
 }
 
 const SectionHeader = ({ title, emoji }: { title: string; emoji?: string }) => (
@@ -82,57 +79,35 @@ const checkboxClasses = "site-checkbox";
 export default function DonationReceipt() {
   const {
     register,
-    formState: { errors },
+    formState: { errors, isSubmitting },
     handleSubmit,
     watch,
   } = useForm<Member>({ mode: "onChange" });
   const isCompany = watch("gender") === "Firma";
-  let [payment, setPayment] = React.useState("");
+  const payment = watch("how");
   let [success, setSuccess] = React.useState(-1);
   let [recover, setRecover] = React.useState("");
   const onSubmit: SubmitHandler<Member> = (data) => {
-    const birthday = getReceiptBirthday(data);
     setSuccess(-1);
-    fetch("https://api.campai.com/formSubmissions/64ee59353fb2120aad978686", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        formData: {
-          gender: data.gender,
-          firstName: data.firstName,
-          lastName: data.lastName || "keine Angabe",
-          birthday,
-          date: data.date.toISOString().split("T")[0],
-          email: data.email,
-          street: data.street,
-          postalCode: data.postalCode.toString(),
-          city: data.city,
-          state: data.state,
-          country: data.country,
-          how: data.how,
-          iban: data.iban || "",
-          bic: data.bic || "",
-          paypalMail: data.paypalMail || "",
-          money: data.money,
-          text: data.text,
-          confirmationDataProtectionContainer: data.confirmDataProtection,
-        },
-        confirmationMail: data.email,
-      }),
+    return submitQuestionnaire("receipt", {
+      ...data,
+      gender: data.gender === "ohne" ? "Keine Angabe" : data.gender,
+      birthday: getReceiptBirthday(data),
+      date: data.date.toISOString().split("T")[0],
+      money: Number(data.money.replace(",", ".")),
+      iban:
+        data.how === "per Banküberweisung"
+          ? data.iban.replace(/\s/g, "").toUpperCase()
+          : undefined,
+      bic:
+        data.how === "per Banküberweisung" ? data.bic.toUpperCase() : undefined,
+      paypalMail: data.how === "per Paypal" ? data.paypalMail : undefined,
     })
-      .then((res) => {
-        if (!res.ok) {
-          throw new Error("Status not ok.");
-        }
-        return res.json();
-      })
       .then((_) => {
         setSuccess(0);
       })
       .catch((_) => {
-        setRecover(JSON.stringify({ ...data, birthday }));
+        setRecover(JSON.stringify(data));
         setSuccess(1);
       });
   };
@@ -463,6 +438,8 @@ export default function DonationReceipt() {
                       </label>
                       <input
                         {...register("money", {
+                          validate: (value) =>
+                            Number(value.replace(",", ".")) > 0,
                           required: true,
                           pattern:
                             /^(0|[1-9][0-9]*|(0|[1-9][0-9]*),[0-9][0-9]{0,1})$/i,
@@ -496,7 +473,6 @@ export default function DonationReceipt() {
                       <select
                         {...register("how", { required: true })}
                         id="how"
-                        onChange={(e) => setPayment(e.target.value)}
                         required
                         className={selectClasses}
                       >
@@ -711,15 +687,13 @@ export default function DonationReceipt() {
                 <div className="text-center pt-8">
                   <button
                     type="submit"
+                    disabled={isSubmitting}
                     className="site-button-primary mx-auto min-h-12 gap-3 px-8 py-3 text-lg"
                   >
                     <span aria-hidden="true">📨</span>
                     <span>Quittung anfordern</span>
                     <span aria-hidden="true">→</span>
                   </button>
-                  <p className="mt-4 text-sm text-gray-600">
-                    Du erhältst eine Bestätigungsmail nach dem Absenden.
-                  </p>
                 </div>
               </form>
 

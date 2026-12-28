@@ -6,8 +6,6 @@ import DonationReceipt, {
   getReceiptBirthday,
 } from "../src/components/confirmation_form";
 
-const today = new Date(2026, 0, 5, 0, 15);
-
 test("the receipt form labels the birthday as optional", () => {
   const html = renderToStaticMarkup(<DonationReceipt />);
   assert.match(html, /Geburtsdatum \(optional\)/);
@@ -16,23 +14,19 @@ test("the receipt form labels the birthday as optional", () => {
   assert.doesNotMatch(input, /required/);
 });
 
-test("personal receipts preserve a supplied birthday and default to the local date", () => {
+test("personal receipts only send a supplied birthday", () => {
   for (const gender of ["Frau", "Herr", "ohne"]) {
+    assert.equal(getReceiptBirthday({ gender, birthday: "" }), undefined);
     assert.equal(
-      getReceiptBirthday({ gender, birthday: "" }, today),
-      "2026-01-05",
-    );
-    assert.equal(
-      getReceiptBirthday({ gender, birthday: "1992-02-29" }, today),
+      getReceiptBirthday({ gender, birthday: "1992-02-29" }),
       "1992-02-29",
     );
   }
 });
 
-test("company receipts use today even after a personal birthday was entered", () => {
-  assert.equal(getReceiptBirthday({ gender: "Firma" }, today), "2026-01-05");
+test("company receipts omit any previously entered personal birthday", () => {
   assert.equal(
-    getReceiptBirthday({ gender: "Firma", birthday: "1992-02-29" }, today),
-    "2026-01-05",
+    getReceiptBirthday({ gender: "Firma", birthday: "1992-02-29" }),
+    undefined,
   );
 });

@@ -7,6 +7,7 @@ import base64
 import html
 import io
 import json
+import os
 import math
 import re
 import subprocess
@@ -85,14 +86,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--api-key",
         type=str,
-        default=None,
+        default=os.getenv("CAMPAI_API_KEY"),
         help="Campai API key. If --metadata is omitted, metadata is collected automatically using this key.",
-    )
-    parser.add_argument(
-        "--finance-api-key",
-        type=str,
-        default=None,
-        help="Campai Finance API key. If --metadata is omitted, metadata is collected automatically using this key.",
     )
     parser.add_argument(
         "--reference-date",
@@ -418,9 +413,9 @@ def resolve_metadata_path(args: argparse.Namespace) -> Path:
     if args.metadata is not None:
         return args.metadata
 
-    if not args.api_key or not args.finance_api_key:
+    if not args.api_key:
         raise ValueError(
-            "Either --metadata or both --api-key and --finance-api-key must be provided. "
+            "Provide --metadata or set CAMPAI_API_KEY. "
             "With --api-key, metadata will be collected automatically."
         )
 
@@ -438,10 +433,6 @@ def resolve_metadata_path(args: argparse.Namespace) -> Path:
     command = [
         sys.executable,
         str(collector_script),
-        "--api-key",
-        args.api_key,
-        "--finance-api-key",
-        args.finance_api_key,
         "--output",
         str(metadata_path),
     ]
@@ -449,7 +440,7 @@ def resolve_metadata_path(args: argparse.Namespace) -> Path:
         command.extend(["--reference-date", args.reference_date])
 
     print(f"Collecting metadata: {' '.join(command)}")
-    subprocess.run(command, check=True)
+    subprocess.run(command, check=True, env={**os.environ, "CAMPAI_API_KEY": args.api_key})
     return metadata_path
 
 

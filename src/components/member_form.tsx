@@ -1,7 +1,7 @@
 import React from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import FormSuccess from "./form_success";
-import FormFail from "./form_fail";
+import { applicationUrl, getApplication } from "./campai";
 
 // Define a base type with common member fields (excluding relatives)
 type BaseMember = {
@@ -11,6 +11,8 @@ type BaseMember = {
   lastName: string;
   birthday: string;
   email: string;
+  guardian?: string;
+  guardianConsent?: boolean;
   // Adresse
   street: string;
   postalCode: string;
@@ -37,7 +39,6 @@ type BaseMember = {
 type ExistingFamilyMember = {
   firstName: string;
   lastName: string;
-  email: string;
   birthday: string;
   relation:
     | "Erziehungsberechtigte*r"
@@ -53,12 +54,11 @@ type Member = BaseMember & {
   existingFamilyMembers: ExistingFamilyMember[];
 };
 
-export function calculateAge(birthDate: Date | string) {
+export function calculateAge(birthDate: Date | string, today = new Date()) {
   if (!birthDate) return 18;
   if (typeof birthDate === "string") {
     birthDate = new Date(birthDate);
   }
-  const today = new Date();
   let age = today.getFullYear() - birthDate.getFullYear();
   const m = today.getMonth() - birthDate.getMonth();
   if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
@@ -76,6 +76,76 @@ function getAgeLimit(maxAge: number) {
   return maxAgeYearsAgo;
 }
 
+function memberFee(birthday: string, join: string, family: boolean) {
+  const age = calculateAge(birthday, join ? new Date(join) : new Date());
+  return (age >= 18 ? 24 : 12) - (family ? 3 : 0);
+}
+
+export function applicationAnswers(data: Member) {
+  const members: BaseMember[] = [data, ...data.relatives];
+  const family = members.length > 1 || data.existingFamilyMembers.length > 0;
+  return members.map((member) => {
+    const annualFee = memberFee(member.birthday, member.join, family);
+    const country = member.country.trim().toLowerCase();
+    const countries: Record<string, string> = {
+      deutschland: "DE",
+      österreich: "AT",
+      schweiz: "CH",
+    };
+    const bic = member.bic.replace(/\s/g, "").toUpperCase();
+    return {
+      salutation: member.gender === "ohne" ? "Keine Angabe" : member.gender,
+      firstName: member.firstName,
+      lastName: member.lastName,
+      birthdate: member.birthday,
+      email: member.email,
+      address: {
+        addressLine: member.street,
+        zip: member.postalCode,
+        city: member.city,
+        country: countries[country] ?? country.toUpperCase(),
+      },
+      region: member.state,
+      entryDate: member.join,
+      membershipType: family
+        ? "Familienmitgliedschaft"
+        : "Einzelmitgliedschaft",
+      familyBinding: family,
+      annualFee,
+      ...(calculateAge(member.birthday, new Date(member.join)) < 18 && {
+        q_Hgu1: member.guardian,
+        "wHmeR-": member.guardianConsent,
+      }),
+      relativeName: family
+        ? [
+            ...members
+              .filter((other) => other !== member)
+              .map((other) => other.firstName + " " + other.lastName),
+            ...data.existingFamilyMembers.map(
+              (other) =>
+                `${other.firstName} ${other.lastName}` +
+                (member === data ? ` (${other.relation})` : ""),
+            ),
+          ].join("\n")
+        : undefined,
+      annualDonation: member.donation,
+      donationReceipt: member.confirmDonationDocument,
+      fagFYX: annualFee + member.donation,
+      paymentMethod: {
+        type: "sepaDirectDebit",
+        sepaDirectDebit: {
+          iban: member.iban.replace(/\s/g, "").toUpperCase(),
+          bic,
+        },
+      },
+      bicQuestion: bic,
+      postalNews: member.contactPost,
+      emailNews: member.contactEmail,
+      privacyConsent: member.confirmDataProtection,
+    };
+  });
+}
+
 const MemberForm: React.FC = () => {
   const {
     register,
@@ -83,7 +153,7 @@ const MemberForm: React.FC = () => {
     handleSubmit,
     getValues,
     watch,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<Member>({
     mode: "onChange",
     defaultValues: {
@@ -129,95 +199,47 @@ const MemberForm: React.FC = () => {
 
   // Calculate if discount applies (if at least one additional Angehörige is added)
   const hasDiscount = fields.length + existingFields.length > 0;
-  const discount = hasDiscount ? 3 : 0;
+  const [success, setSuccess] = React.useState(false);
+  const [failed, setFailed] = React.useState<string[] | null>(null);
 
-  // Helper function to compute the fee for a member based on birthday
-  // Adult: 24€, Child (<18): 12€
-  const computePrice = (birthday?: string) => {
-    if (birthday) {
-      const age = calculateAge(new Date(birthday));
-      return (age >= 18 ? 24 : 12) - discount;
+  const onSubmit = async (data: Member) => {
+    const applications = applicationAnswers(data);
+    let submitted = 0;
+    try {
+      const submit = await getApplication();
+      for (const application of applications) {
+        await submit(application);
+        submitted++;
+      }
+      setSuccess(true);
+    } catch {
+      setFailed(
+        submitted === 0
+          ? []
+          : applications
+              .slice(submitted)
+              .map((a) => a.firstName + " " + a.lastName),
+      );
     }
-    return 24 - discount;
   };
 
-  const computeRequest = (data: Member) => {
-    return {
-      formData: {
-        // allData: JSON.stringify({
-        gender: data.gender,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        birthday: data.birthday.split("T")[0],
-        street: data.street,
-        postalCode: data.postalCode,
-        city: data.city,
-        state: data.state,
-        country: data.country,
-        email: data.email,
-        contactContainer: [
-          data.contactEmail ? "Email" : "keine Emails",
-          data.contactPost ? "Post" : "keine Post",
-        ],
-        join: data.join.split("T")[0],
-        relatives:
-          "{existing: " +
-          JSON.stringify(data.existingFamilyMembers) +
-          ", new: " +
-          JSON.stringify(data.relatives) +
-          "}",
-        donation: data.donation,
-        confirmDonationDocumentContainer: [
-          data.confirmDonationDocument.toString(),
-        ],
-        iban: data.iban,
-        bic: data.bic,
-        confirmPaymentContainer: [data.confirmSEPA.toString()],
-        confirmDataProtectionContainer: [data.confirmDataProtection.toString()],
-      },
-      confirmationMail: data.email,
-    };
-  };
-
-  // Success state for form submission
-  const [success, setSuccess] = React.useState<number>(-1);
-
-  const onSubmit = (data: Member) => {
-    const { relatives, existingFamilyMembers, ...baseMember } = data;
-
-    const relativeMembers = data.relatives.map((relative) => ({
-      ...relative,
-      relatives: [baseMember, ...data.relatives.filter((r) => r !== relative)],
-      existingFamilyMembers: [],
-    }));
-
-    const members = [data, ...relativeMembers];
-    members.forEach((element) => {
-      const request = computeRequest(element);
-      fetch("https://api.campai.com/formSubmissions/64edd24425030d7d29ddfecc", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-        },
-        body: JSON.stringify(request),
-      })
-        .then((res) => {
-          if (res.status > 499) {
-            setSuccess(500);
-            throw new Error("Campai response was not ok");
-          } else if (res.status > 399) {
-            setSuccess(400);
-            throw new Error("Campai response was not ok");
-          } else if (!res.ok) {
-            setSuccess(500);
-            throw new Error("Campai response was not ok");
-          }
-          setSuccess(0);
-          return res.json();
-        })
-        .catch((_) => {});
-    });
-  };
+  const guardianFields = (prefix: "" | `relatives.${number}.`) => (
+    <div className="md:col-span-2 space-y-3">
+      <label className="site-label">
+        Name der gesetzlichen Vertretung
+        <input {...register(`${prefix}guardian`)} className="site-field" />
+      </label>
+      <label className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          className="site-checkbox"
+          {...register(`${prefix}guardianConsent`)}
+        />
+        Als gesetzliche Vertretung stimme ich dem Beitritt des Kindes zu
+        Kinderlicht Wallersdorf e. V. zu.
+      </label>
+    </div>
+  );
 
   // When adding a relative, copy current main member values
   const addRelative = () => {
@@ -250,7 +272,6 @@ const MemberForm: React.FC = () => {
     appendExisting({
       firstName: "",
       lastName: "",
-      email: "",
       birthday: "",
       relation: "Verwandte*r ersten Grades",
     });
@@ -285,7 +306,8 @@ const MemberForm: React.FC = () => {
 
   // Main member's dynamic price calculation using watched birthday
   const mainBirthday = watch("birthday");
-  const mainMemberPrice = computePrice(mainBirthday);
+  const mainJoin = watch("join");
+  const mainMemberPrice = memberFee(mainBirthday, mainJoin, hasDiscount);
 
   // Styled badge for price display - more prominent and friendly
   const PriceBadge = ({ price, title }: { price: number; title: string }) => (
@@ -306,10 +328,17 @@ const MemberForm: React.FC = () => {
     </div>
   );
 
-  return success === 0 ? (
+  return success ? (
     <FormSuccess />
-  ) : success === 500 ? (
-    <FormFail recover={JSON.stringify(getValues())} />
+  ) : failed?.length ? (
+    <div className="site-note" role="alert">
+      Für {failed.join(", ")} fehlt noch die Eingangsbestätigung. Bitte prüfe
+      diese Anträge mit uns, bevor du sie{" "}
+      <a className="underline" href={applicationUrl}>
+        bei Campai
+      </a>{" "}
+      erneut stellst. Die übrigen Anträge sind eingegangen.
+    </div>
   ) : (
     <div className="member-form form-page">
       <div className="form-page-inner">
@@ -475,6 +504,8 @@ const MemberForm: React.FC = () => {
                       </p>
                     )}
                   </div>
+                  {calculateAge(mainBirthday, new Date(mainJoin)) < 18 &&
+                    guardianFields("")}
                   {/* E-Mail */}
                   <div className="md:col-span-2">
                     <label htmlFor="member-email" className={labelClasses}>
@@ -988,7 +1019,12 @@ const MemberForm: React.FC = () => {
               </div>
               {fields.map((field, index) => {
                 const relativeBirthday = watch(`relatives.${index}.birthday`);
-                const relativePrice = computePrice(relativeBirthday);
+                const relativeJoin = watch(`relatives.${index}.join`);
+                const relativePrice = memberFee(
+                  relativeBirthday,
+                  relativeJoin,
+                  hasDiscount,
+                );
                 return (
                   <div
                     key={field.id}
@@ -1126,6 +1162,10 @@ const MemberForm: React.FC = () => {
                               </p>
                             )}
                           </div>
+                          {calculateAge(
+                            relativeBirthday,
+                            new Date(relativeJoin),
+                          ) < 18 && guardianFields(`relatives.${index}.`)}
                           <div className="md:col-span-2">
                             <label
                               htmlFor={`relative-${index}-email`}
@@ -1576,7 +1616,11 @@ const MemberForm: React.FC = () => {
                 const existingBirthday = watch(
                   `existingFamilyMembers.${index}.birthday`,
                 );
-                const existingPrice = computePrice(existingBirthday);
+                const existingPrice = memberFee(
+                  existingBirthday,
+                  mainJoin,
+                  hasDiscount,
+                );
                 return (
                   <div
                     key={field.id}
@@ -1638,37 +1682,6 @@ const MemberForm: React.FC = () => {
                           <p className="text-orange-500 text-xs mt-1">
                             {
                               errors.existingFamilyMembers?.[index]?.lastName
-                                ?.message
-                            }
-                          </p>
-                        )}
-                      </div>
-                      <div>
-                        <label
-                          htmlFor={`existing-${index}-email`}
-                          className="block text-sm text-gray-500"
-                        >
-                          E-Mail
-                        </label>
-                        <input
-                          id={`existing-${index}-email`}
-                          {...register(
-                            `existingFamilyMembers.${index}.email` as const,
-                            {
-                              required: "E-Mail ist erforderlich",
-                              pattern: {
-                                value: /^[\w-.]+@([\w-]+\.)+[\w-]{2,4}$/,
-                                message: "Ungültige E-Mail-Adresse",
-                              },
-                            },
-                          )}
-                          type="email"
-                          className={inputClasses}
-                        />
-                        {errors.existingFamilyMembers?.[index]?.email && (
-                          <p className="text-orange-500 text-xs mt-1">
-                            {
-                              errors.existingFamilyMembers?.[index]?.email
                                 ?.message
                             }
                           </p>
@@ -1759,18 +1772,16 @@ const MemberForm: React.FC = () => {
             <div className="text-center pt-8">
               <button
                 type="submit"
+                disabled={isSubmitting}
                 className="site-button-primary mx-auto min-h-12 gap-3 px-8 py-3 text-lg"
               >
                 <span aria-hidden="true">📨</span>
                 <span>Antrag absenden</span>
                 <span aria-hidden="true">→</span>
               </button>
-              <p className="mt-4 text-sm text-gray-600">
-                Du erhältst eine Bestätigungsmail nach dem Absenden.
-              </p>
             </div>
           </form>
-          {success === 400 && (
+          {failed && !isSubmitting && (
             <div
               className="mt-8 flex items-start gap-4 rounded-xl border border-orange-200 bg-orange-50 p-6"
               role="alert"
@@ -1786,7 +1797,11 @@ const MemberForm: React.FC = () => {
                 </p>
                 <p className="text-orange-700">
                   Campai konnte deinen Antrag nicht verarbeiten. Bitte überprüfe
-                  deine E-Mail-Adresse, IBAN, BIC und das Geburtsdatum.
+                  deine Angaben oder nutze den{" "}
+                  <a className="underline" href={applicationUrl}>
+                    Mitgliedsantrag bei Campai
+                  </a>
+                  .
                 </p>
               </div>
             </div>

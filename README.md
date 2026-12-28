@@ -131,17 +131,16 @@ The JHV slideshow tooling is now split into two clear steps:
 
 ### 1) Collect metadata
 
-Run:
+Set `CAMPAI_API_KEY` in your local environment for both membership and finance reports. The scripts also accept `--api-key`.
 
 ```shell
-python3 scripts/collect_jhv_metadata.py --api-key "<CAMPAI_API_KEY>"
+python3 scripts/collect_jhv_metadata.py
 ```
 
 Optional:
 
 ```shell
 python3 scripts/collect_jhv_metadata.py \
-  --api-key "<CAMPAI_API_KEY>" \
   --reference-date 2026-12-31 \
   --output scripts/out/jhv-metadata-2026.json
 ```

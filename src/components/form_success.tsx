@@ -19,12 +19,8 @@ export default function FormSuccess() {
           </svg>
         </div>
         <div>
-          <p className="font-bold">Nur noch ein Schritt...</p>
-          <p className="text-sm">
-            Vielen Dank für dein Interesse! Du solltest eine E-Mail erhalten
-            haben, die du bestätigen musst. Bitte überprüfe auch deinen
-            SPAM-Ordner.
-          </p>
+          <p className="font-bold">Vielen Dank!</p>
+          <p className="text-sm">Deine Angaben sind bei uns eingegangen.</p>
         </div>
       </div>
     </div>

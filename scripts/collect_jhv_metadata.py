@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -17,7 +18,7 @@ from api_communication import (
     build_account_report,
     build_members,
     fetch_campai_members,
-    fetch_from_finance_api,
+    fetch_campai_list,
 )
 
 
@@ -66,14 +67,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--api-key",
         type=str,
-        required=True,
-        help="Campai API key used to fetch member data.",
-    )
-    parser.add_argument(
-        "--finance-api-key",
-        type=str,
-        required=True,
-        help="Campai Finance API key used to fetch financial data.",
+        default=os.getenv("CAMPAI_API_KEY"),
+        required=not os.getenv("CAMPAI_API_KEY"),
+        help="Campai Cloud API key for members and finance.",
     )
     return parser.parse_args()
 
@@ -314,14 +310,14 @@ def main() -> int:
 
     finance_report: dict[str, object] = {}
     try:
-        cash_accounts = fetch_from_finance_api(
-            finance_api_key=args.finance_api_key,
-            url=CAMPAI_FINANCE_ACCOUNTS_ENDPOINT,
+        cash_accounts = fetch_campai_list(
+            api_key=args.api_key,
+            endpoint=CAMPAI_FINANCE_ACCOUNTS_ENDPOINT,
             key="cashAccounts",
         )
-        transactions = fetch_from_finance_api(
-            args.finance_api_key,
-            url=CAMPAI_FINANCE_TRANSACTIONS_ENDPOINT,
+        transactions = fetch_campai_list(
+            args.api_key,
+            endpoint=CAMPAI_FINANCE_TRANSACTIONS_ENDPOINT,
             key="cashTransactions",
         )
         finance_report = build_account_report(

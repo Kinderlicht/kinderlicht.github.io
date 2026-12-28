@@ -1,3 +1,4 @@
+import { submitQuestionnaire } from "./campai";
 import React from "react";
 import { useForm, SubmitHandler, FieldError } from "react-hook-form";
 import FormFail from "./form_fail";
@@ -59,7 +60,7 @@ const checkboxClasses = "site-checkbox";
 export default function ContactForm() {
   const {
     register,
-    formState: { errors },
+    formState: { errors, isSubmitting },
     handleSubmit,
     watch,
   } = useForm<Message>({ mode: "onChange" });
@@ -89,28 +90,7 @@ export default function ContactForm() {
   }, [subjectValue, textValue]);
 
   const onSubmit: SubmitHandler<Message> = (data) => {
-    fetch("https://api.campai.com/formSubmissions/65228c088027e5517c174547", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
-        formData: {
-          name: data.name,
-          email: data.email,
-          subject: data.subject,
-          text: data.text,
-        },
-        confirmationMail: data.email,
-      }),
-    })
-      .then((res) => {
-        console.log(res);
-        if (!res.ok) {
-          throw new Error("Status not ok.");
-        }
-        return res.json();
-      })
+    return submitQuestionnaire("contact", { ...data })
       .then((_) => {
         setSuccess(0);
       })
@@ -314,6 +294,7 @@ export default function ContactForm() {
             <div className="pt-4 text-center">
               <button
                 type="submit"
+                disabled={isSubmitting}
                 className="site-button-primary mx-auto min-h-12 w-full px-8 py-3 sm:w-auto"
               >
                 <span>Nachricht senden</span>
@@ -321,9 +302,6 @@ export default function ContactForm() {
                   →
                 </span>
               </button>
-              <p className="mt-4 text-sm text-gray-600">
-                Du erhältst eine Bestätigungsmail nach dem Absenden.
-              </p>
             </div>
           </form>
 
