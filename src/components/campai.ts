@@ -120,10 +120,18 @@ export async function getApplication() {
     .flatMap((group) => group.fields)
     .find((field) => field.id === "annualPlan")?.fallbackExpression?.literal;
   if (!annualPlan) throw new Error("Missing Campai membership plan");
+  // Campai includes unchecked boxes even when hidden for this applicant.
+  const unchecked = Object.fromEntries(
+    schema.flatMap((group) =>
+      group.fields
+        .filter((field) => field.type === "boolean")
+        .map((field) => [field.id, false]),
+    ),
+  );
   return async (answers: object) => {
     const result = await request("crm.applications.createSubmission", {
       applicationFormId,
-      submission: { schema, data: { ...answers, annualPlan } },
+      submission: { schema, data: { ...unchecked, ...answers, annualPlan } },
       returnUrl: applicationUrl + "/processing",
       cancelUrl: applicationUrl + "/processing",
     });

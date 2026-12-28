@@ -81,6 +81,18 @@ function memberFee(birthday: string, join: string, family: boolean) {
   return (age >= 18 ? 24 : 12) - (family ? 3 : 0);
 }
 
+const ibanRules = {
+  required: "IBAN ist erforderlich",
+  validate: (value: string) =>
+    require("iban").isValid(value) || "Bitte überprüfe die IBAN.",
+};
+
+// Campai only asks for a BIC inside the mandate for these IBAN prefixes.
+// The separate BIC question still applies to every applicant.
+const mandateBicPrefixes = new Set([
+  "AD", "AL", "CH", "GB", "GI", "MC", "MD", "ME", "MK", "RS", "SM", "VA",
+]);
+
 export function applicationAnswers(data: Member) {
   const members: BaseMember[] = [data, ...data.relatives];
   const family = members.length > 1 || data.existingFamilyMembers.length > 0;
@@ -92,12 +104,13 @@ export function applicationAnswers(data: Member) {
       österreich: "AT",
       schweiz: "CH",
     };
+    const iban: string = require("iban").printFormat(member.iban);
     const bic = member.bic.replace(/\s/g, "").toUpperCase();
     return {
       salutation: member.gender === "ohne" ? "Keine Angabe" : member.gender,
       firstName: member.firstName,
       lastName: member.lastName,
-      birthdate: member.birthday,
+      birthdate: new Date(member.birthday).toISOString(),
       email: member.email,
       address: {
         addressLine: member.street,
@@ -106,7 +119,7 @@ export function applicationAnswers(data: Member) {
         country: countries[country] ?? country.toUpperCase(),
       },
       region: member.state,
-      entryDate: member.join,
+      entryDate: new Date(member.join).toISOString(),
       membershipType: family
         ? "Familienmitgliedschaft"
         : "Einzelmitgliedschaft",
@@ -114,7 +127,7 @@ export function applicationAnswers(data: Member) {
       annualFee,
       ...(calculateAge(member.birthday, new Date(member.join)) < 18 && {
         q_Hgu1: member.guardian,
-        "wHmeR-": member.guardianConsent,
+        "wHmeR-": member.guardianConsent ?? false,
       }),
       relativeName: family
         ? [
@@ -134,8 +147,8 @@ export function applicationAnswers(data: Member) {
       paymentMethod: {
         type: "sepaDirectDebit",
         sepaDirectDebit: {
-          iban: member.iban.replace(/\s/g, "").toUpperCase(),
-          bic,
+          iban,
+          bic: mandateBicPrefixes.has(iban.slice(0, 2)) ? bic : null,
         },
       },
       bicQuestion: bic,
@@ -698,9 +711,7 @@ const MemberForm: React.FC = () => {
                     </label>
                     <input
                       id="member-iban"
-                      {...register("iban", {
-                        required: "IBAN ist erforderlich",
-                      })}
+                      {...register("iban", ibanRules)}
                       type="text"
                       autoComplete="off"
                       required
@@ -1335,9 +1346,7 @@ const MemberForm: React.FC = () => {
                             </label>
                             <input
                               id={`relative-${index}-iban`}
-                              {...register(`relatives.${index}.iban` as const, {
-                                required: "IBAN ist erforderlich",
-                              })}
+                              {...register(`relatives.${index}.iban`, ibanRules)}
                               type="text"
                               className={inputClasses}
                             />
